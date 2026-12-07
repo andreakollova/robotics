@@ -24,7 +24,7 @@ export default function Home() {
   const sync = useCallback(async () => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/docs");
+      const res = await fetch("/docs-manifest.json");
       const data = await res.json();
       setDocs(data.docs || []);
       setLastSync(new Date().toLocaleTimeString("sk-SK"));
@@ -164,7 +164,7 @@ export default function Home() {
         <div className="flex-1 overflow-hidden">
           {selected ? (
             <PdfViewer
-              url={`/api/docs/${encodeURIComponent(selected.filename)}`}
+              url={`/docs/${encodeURIComponent(selected.filename)}`}
               filename={selected.filename}
             />
           ) : (
