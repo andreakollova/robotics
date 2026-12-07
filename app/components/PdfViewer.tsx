@@ -141,6 +141,15 @@ function getStorageKey(filename: string, type: string) {
   return `iu-docs:${filename}:${type}`;
 }
 
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    setIsMobile(/iPad|iPhone|iPod|Android/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua)));
+  }, []);
+  return isMobile;
+}
+
 export default function PdfViewer({
   url,
   filename,
@@ -148,6 +157,7 @@ export default function PdfViewer({
   url: string;
   filename: string;
 }) {
+  const isMobile = useIsMobile();
   const [numPages, setNumPages] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [scale, setScale] = useState(1.2);
@@ -394,6 +404,22 @@ export default function PdfViewer({
       : activeTool === "draw"
       ? "cursor-crosshair"
       : "";
+
+  // Mobile/iPad: use native PDF viewer
+  if (isMobile) {
+    return (
+      <div className="h-full flex flex-col">
+        <div className="h-10 flex items-center justify-center px-4 border-b border-[var(--border)] bg-white flex-shrink-0">
+          <span className="text-xs text-gray-500">{filename.replace(/\.pdf$/i, "").replace(/_/g, " ")}</span>
+        </div>
+        <iframe
+          src={url}
+          className="flex-1 w-full border-none"
+          title={filename}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex">
