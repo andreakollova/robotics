@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import PdfViewer from "./components/PdfViewer";
+import dynamic from "next/dynamic";
+
+const PdfViewer = dynamic(() => import("./components/PdfViewer"), {
+  ssr: false,
+});
 
 interface DocFile {
   filename: string;
