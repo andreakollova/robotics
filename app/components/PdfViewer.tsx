@@ -1,11 +1,95 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+
+// Lazy page component - only renders when visible
+function LazyPage({
+  pageNum,
+  scale,
+  renderTextLayer,
+  children,
+  onMouseDown,
+  onMouseMove,
+  onMouseUp,
+  onMouseLeave,
+  onClick,
+  className,
+}: {
+  pageNum: number;
+  scale: number;
+  renderTextLayer: boolean;
+  children: React.ReactNode;
+  onMouseDown?: (e: React.MouseEvent) => void;
+  onMouseMove?: (e: React.MouseEvent) => void;
+  onMouseUp?: () => void;
+  onMouseLeave?: () => void;
+  onClick?: (e: React.MouseEvent) => void;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          setHasLoaded(true);
+        } else {
+          setIsVisible(false);
+        }
+      },
+      { rootMargin: "200px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={className}
+      onClick={onClick}
+      onMouseDown={onMouseDown}
+      onMouseMove={onMouseMove}
+      onMouseUp={onMouseUp}
+      onMouseLeave={onMouseLeave}
+    >
+      {(isVisible || hasLoaded) ? (
+        <>
+          <Page
+            pageNumber={pageNum}
+            scale={scale}
+            renderTextLayer={renderTextLayer}
+            renderAnnotationLayer={false}
+          />
+          {children}
+        </>
+      ) : (
+        <div
+          style={{
+            width: 595 * scale,
+            height: 842 * scale,
+            background: "white",
+          }}
+          className="flex items-center justify-center text-gray-300 text-xs"
+        >
+          Page {pageNum}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface Highlight {
   id: string;
@@ -65,6 +149,7 @@ export default function PdfViewer({
   filename: string;
 }) {
   const [numPages, setNumPages] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const [scale, setScale] = useState(1.2);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -490,9 +575,23 @@ export default function PdfViewer({
             </div>
           )}
 
+          {loadError ? (
+            <div className="flex flex-col items-center justify-center h-full gap-4">
+              <p className="text-sm text-gray-500">Could not render PDF inline</p>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600"
+              >
+                Open PDF in new tab
+              </a>
+            </div>
+          ) : (
           <Document
             file={url}
-            onLoadSuccess={({ numPages: n }) => setNumPages(n)}
+            onLoadSuccess={({ numPages: n }) => { setNumPages(n); setLoadError(false); }}
+            onLoadError={() => setLoadError(true)}
             loading={
               <div className="flex items-center justify-center h-64">
                 <div className="animate-spin w-5 h-5 border-2 border-gray-300 border-t-gray-600 rounded-full" />
@@ -503,8 +602,11 @@ export default function PdfViewer({
               {Array.from({ length: numPages }, (_, i) => {
                 const pageNum = i + 1;
                 return (
-                  <div
+                  <LazyPage
                     key={i}
+                    pageNum={pageNum}
+                    scale={scale}
+                    renderTextLayer={activeTool === "select"}
                     className="relative shadow-sm"
                     onClick={(e) => handlePageClick(e, pageNum)}
                     onMouseDown={(e) => handleDrawStart(e, pageNum)}
@@ -512,12 +614,6 @@ export default function PdfViewer({
                     onMouseUp={handleDrawEnd}
                     onMouseLeave={handleDrawEnd}
                   >
-                    <Page
-                      pageNumber={pageNum}
-                      scale={scale}
-                      renderTextLayer={activeTool === "select"}
-                      renderAnnotationLayer={false}
-                    />
 
                     {/* Drawing SVG overlay */}
                     <svg
@@ -693,11 +789,12 @@ export default function PdfViewer({
                     <div className="absolute bottom-2 right-3 text-[10px] text-gray-400 bg-white/80 px-1.5 py-0.5 rounded">
                       {pageNum}
                     </div>
-                  </div>
+                  </LazyPage>
                 );
               })}
             </div>
           </Document>
+          )}
         </div>
       </div>
 
